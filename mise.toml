@@ -11,7 +11,7 @@ tombi = "1.11.4"
 "github:owenlamont/ryl" = "0.30.0"
 typos = "1.53.0"
 ty = "0.0.115"
-uv = "0.13.12"
+uv = "0.13.13"
 "github:tj-actions/auto-doc" = "3.6.0"
 
 [tasks.test]
