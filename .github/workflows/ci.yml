@@ -42,7 +42,7 @@ jobs:
       packages: read
       statuses: write
     steps:
-      - uses: hugoh/gh-workflows/setup@ebb9b6b027f2eb51200d461479b89325b88fe560 # v1.43.1
+      - uses: hugoh/gh-workflows/setup@e4ed8c0edfa7b191f3694ecdc0b33080a10b470b # v1.43.2
       - name: Run tests
         run: mise run test
 
@@ -54,10 +54,10 @@ jobs:
       statuses: write
     runs-on: ubuntu-latest
     steps:
-      - uses: hugoh/gh-workflows/setup@ebb9b6b027f2eb51200d461479b89325b88fe560 # v1.43.1
+      - uses: hugoh/gh-workflows/setup@e4ed8c0edfa7b191f3694ecdc0b33080a10b470b # v1.43.2
       - name: Sync Python dependencies
         run: uv sync --group dev
-      - uses: hugoh/gh-workflows/hk-check@ebb9b6b027f2eb51200d461479b89325b88fe560 # v1.43.1
+      - uses: hugoh/gh-workflows/hk-check@e4ed8c0edfa7b191f3694ecdc0b33080a10b470b # v1.43.2
         env:
           PINACT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -75,7 +75,7 @@ jobs:
   release:
     needs: ci-gate
     if: github.event_name != 'pull_request'
-    uses: hugoh/gh-workflows/.github/workflows/release.yml@ebb9b6b027f2eb51200d461479b89325b88fe560 # v1.43.1
+    uses: hugoh/gh-workflows/.github/workflows/release.yml@e4ed8c0edfa7b191f3694ecdc0b33080a10b470b # v1.43.2
     permissions:
       contents: write
     with:
