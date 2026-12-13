@@ -45,7 +45,7 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
     steps:
-      - uses: hugoh/gh-workflows/setup@e4ed8c0edfa7b191f3694ecdc0b33080a10b470b # v1.43.2
+      - uses: hugoh/gh-workflows/setup@4e0387dafe4d9053f9e63cb462b6961e09d0c438 # v1.43.3
         with:
           fetch-depth: "0"
 
