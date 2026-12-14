@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Generate docs.json and index.html from Hammerspoon-style docstrings in init.lua."""
+"""Generate docs.json and a documentation site from Hammerspoon-style docstrings in init.lua."""
 
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
-from datetime import UTC, datetime
+from html import escape
 from pathlib import Path
 
-from jinja2 import Environment
 from markdown_it import MarkdownIt
-from markupsafe import Markup, escape
 
 
 def _repo_url(repo_root: Path) -> str:
@@ -67,7 +67,7 @@ def extract_blocks(source: str) -> list[tuple[int, list[str]]]:
     return blocks
 
 
-# Display order in the HTML page.
+# Display order in the page.
 _ITEM_TYPES = (
     "Variable",
     "Constant",
@@ -211,248 +211,109 @@ def to_json(module: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# HTML rendering
+# Page rendering
+#
+# Headings are Markdown so Zensical builds the contents list and search from
+# them. Docstring bodies are rendered here, as CommonMark, and embedded as HTML:
+# Python-Markdown would flatten their two-space nested lists.
 # ---------------------------------------------------------------------------
 
 _md = MarkdownIt("commonmark", {"linkify": True}).enable("linkify")
 
 
-def _markdown(lines: list[str] | str) -> Markup:
+def _markdown(lines: list[str] | str) -> str:
     text = lines if isinstance(lines, str) else "\n".join(lines)
-    return Markup(_md.render(textwrap.dedent(text)))
+    return _md.render(textwrap.dedent(text))
 
 
-def _parameters_markdown(lines: list[str]) -> Markup:
+def _parameters_markdown(lines: list[str]) -> str:
     """Render a Parameters section, setting each top-level name in code."""
     text = textwrap.dedent("\n".join(lines))
     text = re.sub(r"^([*-] )(\w+)( - )", r"\1`\2`\3", text, flags=re.MULTILINE)
     return _markdown(text)
 
 
-_SIG_PARTS_RE = re.compile(
-    r"^(?P<obj>\w+)(?P<sep>[.:])(?P<name>\w+)"
-    r"(?P<args>\(.*?\))?"
-    r"(?:\s*->\s*(?P<ret>.+))?$"
-)
-
-
-def _signature_html(signature: str) -> Markup:
-    m = _SIG_PARTS_RE.match(signature)
-    if not m:
-        return escape(signature)
-    out = (
-        Markup('<span class="sig-obj">{}{}</span><span class="sig-name">{}</span>')
-    ).format(m["obj"], m["sep"], m["name"])
-    if m["args"]:
-        out += Markup('<span class="sig-args">{}</span>').format(m["args"])
-    if m["ret"]:
-        out += Markup(
-            ' <span class="sig-arrow">&rarr;</span> <span class="sig-ret">{}</span>'
-        ).format(m["ret"])
-    return out
-
-
-_TEMPLATE = """\
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ name }} — Hammerspoon Spoon</title>
-<meta name="description" content="{{ desc }}">
-<style>
-  :root {
-    --fg: #1a1a1a; --muted: #6b7280; --bg: #fff; --accent: #2563eb;
-    --border: #e5e7eb; --muted-bg: #f3f4f6; --code-bg: #f6f7f9;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg: #e5e7eb; --muted: #9ca3af; --bg: #111; --accent: #60a5fa;
-            --border: #374151; --muted-bg: #1f2937; --code-bg: #1a1d23; }
-  }
-  * { box-sizing: border-box; }
-  html { scroll-padding-top: 1rem; }
-  body { font: 16px/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg);
-         max-width: 1120px; margin: 0 auto; padding: 2rem 1rem; }
-  a { color: var(--accent); overflow-wrap: anywhere; }
-  code { font-family: var(--mono); font-size: .875em; background: var(--code-bg);
-         border: 1px solid var(--border); border-radius: 4px; padding: .05em .3em; }
-  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
-        padding: .75rem 1rem; overflow-x: auto; }
-  pre code { background: none; border: 0; padding: 0; }
-  header { margin-bottom: 2rem; }
-  h1 { font-size: 1.9rem; margin: 0 0 .25rem; display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
-  .version { font-size: .85rem; font-weight: 500; color: var(--muted);
-             border: 1px solid var(--border); border-radius: 999px; padding: 0 .55rem; }
-  .subtitle { font-size: 1.1rem; margin: 0 0 1rem; }
-  .links { display: flex; gap: 1rem; flex-wrap: wrap; margin: 0; }
-  .links a { text-decoration: none; }
-  .links a:hover { text-decoration: underline; }
-  .layout { display: grid; gap: 2rem; }
-  .toc { border: 1px solid var(--border); border-radius: 6px; padding: .75rem 1rem;
-         font-size: .9rem; align-self: start; }
-  .toc h2 { font-size: .75rem; margin: .75rem 0 .25rem; }
-  .toc h2:first-child { margin-top: 0; }
-  .toc ul { list-style: none; margin: 0; padding: 0; }
-  .toc li { margin: .1rem 0; }
-  .toc a { text-decoration: none; font-family: var(--mono); font-size: .85rem;
-           overflow-wrap: anywhere; }
-  .toc a:hover { text-decoration: underline; }
-  @media (min-width: 900px) {
-    .layout { grid-template-columns: 220px minmax(0, 1fr); }
-    .toc { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
-  }
-  h2 { font-size: .85rem; font-weight: 600; text-transform: uppercase;
-       letter-spacing: .06em; color: var(--muted); }
-  main > h2 { margin: 2.5rem 0 .75rem; }
-  main > h2:first-child { margin-top: 0; }
-  .overview { margin-bottom: 1rem; }
-  .overview > :first-child { margin-top: 0; }
-  .item { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 1.25rem; }
-  .item:target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .item-header { display: flex; align-items: baseline; gap: .75rem;
-                 padding: .6rem 1rem; background: var(--muted-bg);
-                 border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; }
-  .sig { font-family: var(--mono); font-size: .9rem; flex: 1; min-width: 0;
-         overflow-wrap: anywhere; background: none; border: 0; padding: 0; }
-  .sig-obj, .sig-arrow { color: var(--muted); }
-  .sig-name { font-weight: 700; }
-  .sig-ret { color: var(--accent); }
-  .badge { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em;
-           color: var(--muted); border: 1px solid var(--border); border-radius: 4px;
-           padding: 0 .4rem; white-space: nowrap; }
-  .anchor { color: var(--muted); text-decoration: none; font-weight: 600; }
-  .anchor:hover { color: var(--accent); }
-  .item-body { padding: .75rem 1rem; }
-  .item-body > :first-child { margin-top: 0; }
-  .item-body > :last-child { margin-bottom: 0; }
-  .item-body ul { padding-left: 1.25rem; }
-  .item-body li { margin: .15rem 0; }
-  .item-body li > ul { margin: .15rem 0; }
-  .section-label { font-weight: 600; font-size: .85rem; margin: .9rem 0 .2rem; }
-  .section-label + ul, .section-label + p { margin-top: 0; }
-  footer { margin-top: 3rem; font-size: .85rem; color: var(--muted); text-align: center; }
-</style>
-</head>
-<body>
-<header id="top">
-  <h1>{{ name }}{% if version %} <span class="version">v{{ version }}</span>{% endif %}</h1>
-  {% if desc_html %}<p class="subtitle">{{ desc_html }}</p>{% endif %}
-  {% if repo_url %}
-  <p class="links">
-    <a href="{{ repo_url }}">GitHub</a>
-    <a href="{{ repo_url }}/releases/latest">Latest release</a>
-  </p>
-  {% endif %}
-</header>
-<div class="layout">
-<nav class="toc" aria-label="Contents">
-  {% if overview %}<h2><a href="#overview">Overview</a></h2>{% endif %}
-  {% for group in groups %}
-  <h2>{{ group.title }}</h2>
-  <ul>
-    {% for item in group["items"] %}
-    <li><a href="#{{ item.anchor }}" title="{{ item.desc | replace("`", "") }}">{{ item.name }}</a></li>
-    {% endfor %}
-  </ul>
-  {% endfor %}
-</nav>
-<main>
-{% if overview %}
-<h2 id="overview">Overview</h2>
-<div class="overview">{{ overview }}</div>
-{% endif %}
-{% for group in groups %}
-<h2>{{ group.title }}</h2>
-{% for item in group["items"] %}
-<section class="item" id="{{ item.anchor }}">
-  <div class="item-header">
-    <code class="sig">{{ item.sig_html }}</code>
-    <span class="badge">{{ item.type }}</span>
-    <a class="anchor" href="#{{ item.anchor }}" aria-label="Link to {{ item.name }}">#</a>
-  </div>
-  <div class="item-body">
-    {{ item.desc_html }}
-    {% for label, html in item.sections %}
-    <p class="section-label">{{ label }}</p>
-    {{ html }}
-    {% endfor %}
-  </div>
-</section>
-{% endfor %}
-{% endfor %}
-</main>
-</div>
-<footer>
-  Generated {{ today }}{% if repo_url %} &mdash; <a href="{{ repo_url }}">{{ repo_url }}</a>{% endif %}
-</footer>
-</body>
-</html>
-"""
-
-_env = Environment(autoescape=True, trim_blocks=True, lstrip_blocks=True)
+def _block(html: str) -> str:
+    return f"<div>\n{html.strip()}\n</div>"
 
 
 def _overview_lines(doc: str) -> list[str]:
-    """The module doc minus its first paragraph (shown as the subtitle)."""
+    """The module doc minus its first paragraph (shown under the title)."""
     lines = _trim_blank(doc.splitlines())
     while lines and lines[0].strip():
         lines.pop(0)
     return _trim_blank(lines)
 
 
-def to_html(module: dict, repo_url: str) -> str:
-    by_type: dict[str, list] = {}
-    for item in module["items"]:
-        by_type.setdefault(item["type"], []).append(item)
+def _item_parts(item: dict) -> list[str]:
+    signature = escape(item["signature"], quote=False).replace("-&gt;", "&rarr;")
+    body = [f"<p><code>{signature}</code></p>", _markdown(item["stripped_doc"])]
+    for key in _SECTIONS.values():
+        if item[key]:
+            render = _parameters_markdown if key == "parameters" else _markdown
+            body += [f"<p><strong>{key.capitalize()}</strong></p>", render(item[key])]
+    return [_block("".join(body))]
+
+
+def to_markdown(module: dict, repo_url: str) -> str:
+    # One page per Spoon: a site navigation sidebar would only repeat its title.
+    parts = ["---\nhide:\n  - navigation\n---", f"# {module['name']}"]
+    if module["desc"]:
+        parts.append(_block(_markdown(module["desc"])))
+    # Unstamped local builds carry a placeholder like "dev"; don't show it.
+    if module["version"][:1].isdigit():
+        parts.append(f"Version {module['version']}")
+    if repo_url:
+        parts.append(
+            f"[GitHub]({repo_url}) · [Latest release]({repo_url}/releases/latest)"
+        )
+    overview = _overview_lines(module["doc"])
+    if overview:
+        parts += ["## Overview", _block(_markdown(overview))]
 
     anchors: set[str] = set()
-    groups = []
     for type_name in _ITEM_TYPES:
-        items = []
-        for item in by_type.get(type_name, []):
+        items = [i for i in module["items"] if i["type"] == type_name]
+        if items:
+            parts.append(f"## {type_name}s")
+        for item in items:
             anchor = item["name"]
             if anchor in anchors:
-                anchor = f"{item['name']}-{type_name.lower()}"
+                anchor = f"{anchor}-{type_name.lower()}"
             anchors.add(anchor)
-            items.append(
-                {
-                    "name": item["name"],
-                    "type": item["type"],
-                    "anchor": anchor,
-                    "desc": item["desc"],
-                    "sig_html": _signature_html(item["signature"]),
-                    "desc_html": _markdown(item["stripped_doc"]),
-                    "sections": [
-                        (
-                            key.capitalize(),
-                            (
-                                _parameters_markdown
-                                if key == "parameters"
-                                else _markdown
-                            )(item[key]),
-                        )
-                        for key in _SECTIONS.values()
-                        if item[key]
-                    ],
-                }
-            )
-        if items:
-            groups.append({"title": f"{type_name}s", "items": items})
+            parts.append(f"### `{item['name']}` {{ #{anchor} }}")
+            parts += _item_parts(item)
+    return "\n\n".join(parts) + "\n"
 
-    version = module["version"]
-    overview = _overview_lines(module["doc"])
-    return _env.from_string(_TEMPLATE).render(
-        name=module["name"],
-        # Unstamped local builds carry a placeholder like "dev"; don't show it.
-        version=version if version[:1].isdigit() else "",
-        desc=module["desc"],
-        desc_html=Markup(_md.renderInline(module["desc"])),
-        overview=_markdown(overview) if overview else "",
-        groups=groups,
-        repo_url=repo_url,
-        today=datetime.now(tz=UTC).date().isoformat(),
-    )
+
+def to_config(module: dict, repo_url: str) -> str:
+    """zensical.toml for the page. JSON strings are valid TOML strings."""
+    settings = {
+        "site_name": module["name"],
+        "site_description": module["desc"],
+        "docs_dir": "src",
+        "site_dir": "site",
+    }
+    if repo_url:
+        settings["repo_url"] = repo_url
+        settings["repo_name"] = "/".join(repo_url.split("/")[-2:])
+    lines = [f"{key} = {json.dumps(value)}" for key, value in settings.items()]
+    return "\n".join(["[project]", *lines]) + "\n"
+
+
+def build_site(module: dict, repo_url: str, out_dir: Path) -> None:
+    """Build the page with Zensical and copy it into out_dir."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        (work / "src").mkdir()
+        (work / "src" / "index.md").write_text(to_markdown(module, repo_url))
+        (work / "zensical.toml").write_text(to_config(module, repo_url))
+        subprocess.run(
+            [sys.executable, "-m", "zensical", "build", "--clean", "--strict"],
+            cwd=work,
+            check=True,
+        )
+        shutil.copytree(work / "site", out_dir, dirs_exist_ok=True)
 
 
 def main() -> None:
@@ -481,9 +342,8 @@ def main() -> None:
     json_path.write_text(to_json(module))
     print(f"Wrote {json_path}")
 
-    html_path = out_dir / "index.html"
-    html_path.write_text(to_html(module, repo_url))
-    print(f"Wrote {html_path}")
+    build_site(module, repo_url, out_dir)
+    print(f"Wrote {out_dir / 'index.html'}")
 
 
 if __name__ == "__main__":
