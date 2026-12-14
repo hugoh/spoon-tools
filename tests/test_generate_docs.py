@@ -171,9 +171,11 @@ def test_markdown_has_headings_links_and_nesting() -> None:
     page = to_markdown(_module(), REPO)
     assert page.startswith("---\nhide:\n  - navigation\n---\n\n# Demo\n")
     assert "## Overview\n" in page
-    assert "## Methods\n" in page and "### `bind` { #bind }" in page
+    assert "## Methods\n" in page
+    assert '### <span class="badge badge-meth"></span> bind() { #bind }' in page
+    assert '### <span class="badge badge-var"></span> delay { #delay }' in page
     assert f"[Latest release]({REPO}/releases/latest)" in page
-    assert "Demo:bind(mods, mappings) &rarr; Demo" in page
+    assert "```lua\nDemo:bind(mods, mappings) -> Demo\n```" in page
     assert "<code>false</code>" in page
     assert '<a href="https://example.com/Demo.spoon.zip">' in page
     assert "<li><code>mods</code> - modifier keys</li>" in page
@@ -194,6 +196,10 @@ def test_config_names_the_spoon_and_its_repo() -> None:
     assert project["site_name"] == "Demo"
     assert project["repo_url"] == REPO
     assert project["repo_name"] == "o/Demo.spoon"
+    assert project["extra_css"] == ["badges.css"]
+    assert "content.code.copy" in project["theme"]["features"]
+    schemes = [palette["scheme"] for palette in project["theme"]["palette"]]
+    assert schemes == ["default", "slate"]
     assert "repo_url" not in tomllib.loads(to_config(_module(), ""))["project"]
 
 
@@ -204,5 +210,7 @@ def test_build_site_renders_anchored_items_and_keeps_other_files(
     build_site(_module(), REPO, tmp_path)
     html = (tmp_path / "index.html").read_text()
     assert 'id="bind"' in html and 'href="#bind"' in html
+    assert 'class="language-lua highlight"' in html
+    assert ".badge-meth::after" in (tmp_path / "badges.css").read_text()
     assert "<li><code>mods</code> - modifier keys</li>" in html
     assert (tmp_path / "docs.json").read_text() == "[]"

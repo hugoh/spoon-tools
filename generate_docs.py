@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-from html import escape
 from pathlib import Path
 
 from markdown_it import MarkdownIt
@@ -218,6 +217,53 @@ def to_json(module: dict) -> str:
 # Python-Markdown would flatten their two-space nested lists.
 # ---------------------------------------------------------------------------
 
+# The coloured kind label of each entry, in its heading and in the contents.
+_BADGES = {
+    "Variable": ("var", "#3b82f6"),
+    "Constant": ("const", "#f59e0b"),
+    "Field": ("field", "#3b82f6"),
+    "Constructor": ("ctor", "#ec4899"),
+    "Method": ("meth", "#8b5cf6"),
+    "Function": ("func", "#06b6d4"),
+    "Command": ("cmd", "#ef4444"),
+    "Deprecated": ("depr", "#6b7280"),
+}
+_CALLABLE = {"Constructor", "Method", "Function"}
+
+_BADGE_CSS = """\
+.badge {
+  display: inline-block;
+  margin-right: 0.4em;
+  padding: 0 0.35em;
+  border-radius: 0.2rem;
+  font: 600 0.7em/1.6 var(--md-code-font-family, monospace);
+  vertical-align: middle;
+}
+""" + "".join(
+    f".badge-{name} {{ color: {color}; background: {color}1f; }}\n"
+    f'.badge-{name}::after {{ content: "{name}"; }}\n'
+    for name, color in _BADGES.values()
+)
+
+# Light and dark follow the system, with a button to switch.
+_THEME = """\
+
+[project.theme]
+features = ["content.code.copy", "toc.follow"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+"""
+
 _md = MarkdownIt("commonmark", {"linkify": True}).enable("linkify")
 
 
@@ -246,13 +292,13 @@ def _overview_lines(doc: str) -> list[str]:
 
 
 def _item_parts(item: dict) -> list[str]:
-    signature = escape(item["signature"], quote=False).replace("-&gt;", "&rarr;")
-    body = [f"<p><code>{signature}</code></p>", _markdown(item["stripped_doc"])]
+    body = [_markdown(item["stripped_doc"])]
     for key in _SECTIONS.values():
         if item[key]:
             render = _parameters_markdown if key == "parameters" else _markdown
             body += [f"<p><strong>{key.capitalize()}</strong></p>", render(item[key])]
-    return [_block("".join(body))]
+    fence = f"```lua\n{item['signature']}\n```"
+    return [fence, _block("".join(body)), "---"]
 
 
 def to_markdown(module: dict, repo_url: str) -> str:
@@ -281,7 +327,9 @@ def to_markdown(module: dict, repo_url: str) -> str:
             if anchor in anchors:
                 anchor = f"{anchor}-{type_name.lower()}"
             anchors.add(anchor)
-            parts.append(f"### `{item['name']}` {{ #{anchor} }}")
+            badge = f'<span class="badge badge-{_BADGES[type_name][0]}"></span>'
+            call = "()" if type_name in _CALLABLE else ""
+            parts.append(f"### {badge} {item['name']}{call} {{ #{anchor} }}")
             parts += _item_parts(item)
     return "\n\n".join(parts) + "\n"
 
@@ -293,12 +341,13 @@ def to_config(module: dict, repo_url: str) -> str:
         "site_description": module["desc"],
         "docs_dir": "src",
         "site_dir": "site",
+        "extra_css": ["badges.css"],
     }
     if repo_url:
         settings["repo_url"] = repo_url
         settings["repo_name"] = "/".join(repo_url.split("/")[-2:])
     lines = [f"{key} = {json.dumps(value)}" for key, value in settings.items()]
-    return "\n".join(["[project]", *lines]) + "\n"
+    return "\n".join(["[project]", *lines]) + "\n" + _THEME
 
 
 def build_site(module: dict, repo_url: str, out_dir: Path) -> None:
@@ -307,6 +356,7 @@ def build_site(module: dict, repo_url: str, out_dir: Path) -> None:
         work = Path(tmp)
         (work / "src").mkdir()
         (work / "src" / "index.md").write_text(to_markdown(module, repo_url))
+        (work / "src" / "badges.css").write_text(_BADGE_CSS)
         (work / "zensical.toml").write_text(to_config(module, repo_url))
         subprocess.run(
             [sys.executable, "-m", "zensical", "build", "--clean", "--strict"],
