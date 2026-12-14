@@ -3,17 +3,20 @@
 import json
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 
 from generate_docs import (
     _repo_url,
+    build_site,
     extract_blocks,
     extract_version,
     parse_module,
-    to_html,
+    to_config,
     to_json,
+    to_markdown,
 )
 
 
@@ -161,23 +164,45 @@ def test_json_matches_hammerspoon_shape() -> None:
     assert set(bind) >= {"stripped_doc", "parameters", "returns", "notes", "examples"}
 
 
-def test_html_renders_markdown_toc_and_nesting() -> None:
-    html = to_html(_module(), "https://github.com/o/Demo.spoon")
-    assert "<code>false</code>" in html
-    assert '<a href="https://example.com/Demo.spoon.zip">' in html
-    assert '<a href="#bind"' in html and 'id="bind"' in html
-    assert "<li><code>mods</code> - modifier keys</li>" in html
+REPO = "https://github.com/o/Demo.spoon"
+
+
+def test_markdown_has_headings_links_and_nesting() -> None:
+    page = to_markdown(_module(), REPO)
+    assert page.startswith("---\nhide:\n  - navigation\n---\n\n# Demo\n")
+    assert "## Overview\n" in page
+    assert "## Methods\n" in page and "### `bind` { #bind }" in page
+    assert f"[Latest release]({REPO}/releases/latest)" in page
+    assert "Demo:bind(mods, mappings) &rarr; Demo" in page
+    assert "<code>false</code>" in page
+    assert '<a href="https://example.com/Demo.spoon.zip">' in page
+    assert "<li><code>mods</code> - modifier keys</li>" in page
     # Nested list, with the wrapped continuation kept inside its item.
     assert re.search(
         r"<ul>\s*<li><code>app</code>[^<]*<code>force = true</code>\s+to always launch it",
-        html,
+        page,
     )
-    assert "Notes" in html and "Call <code>start</code> first." in html
-    assert '<span class="sig-ret">Demo</span>' in html
-    assert "vdev" not in html
+    assert "Version" not in page
 
 
-def test_html_without_repo_url_has_no_broken_links() -> None:
-    html = to_html(_module(), "")
-    assert 'href=""' not in html
-    assert "/releases/latest" not in html
+def test_markdown_without_repo_url_has_no_broken_links() -> None:
+    assert "releases/latest" not in to_markdown(_module(), "")
+
+
+def test_config_names_the_spoon_and_its_repo() -> None:
+    project = tomllib.loads(to_config(_module(), REPO))["project"]
+    assert project["site_name"] == "Demo"
+    assert project["repo_url"] == REPO
+    assert project["repo_name"] == "o/Demo.spoon"
+    assert "repo_url" not in tomllib.loads(to_config(_module(), ""))["project"]
+
+
+def test_build_site_renders_anchored_items_and_keeps_other_files(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "docs.json").write_text("[]")
+    build_site(_module(), REPO, tmp_path)
+    html = (tmp_path / "index.html").read_text()
+    assert 'id="bind"' in html and 'href="#bind"' in html
+    assert "<li><code>mods</code> - modifier keys</li>" in html
+    assert (tmp_path / "docs.json").read_text() == "[]"
