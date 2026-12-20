@@ -123,6 +123,7 @@ jobs:
       contents: write
       pages: write
       id-token: write
+      attestations: write
     uses: hugoh/spoon-tools/.github/workflows/spoon-release.yml@<pinned-sha>
     with:
       spoon_name: MySpoon   # must match obj.name in init.lua
