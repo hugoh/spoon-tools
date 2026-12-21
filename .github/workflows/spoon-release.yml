@@ -46,7 +46,7 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       notes: ${{ steps.bump.outputs.notes }}
     steps:
-      - uses: hugoh/gh-workflows/setup@aceb15929f588b05dbcb240cd49b118522df1ee2 # v1.48.0
+      - uses: hugoh/gh-workflows/setup@abed4964f57e491cb94a09707dace24785be523d # v1.48.1
         with:
           fetch-depth: "0"
 
@@ -76,7 +76,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: hugoh/gh-workflows/setup@aceb15929f588b05dbcb240cd49b118522df1ee2 # v1.48.0
+      - uses: hugoh/gh-workflows/setup@abed4964f57e491cb94a09707dace24785be523d # v1.48.1
         with:
           fetch-depth: "0"
 
