@@ -46,13 +46,13 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       notes: ${{ steps.bump.outputs.notes }}
     steps:
-      - uses: hugoh/gh-workflows/setup@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
+      - uses: hugoh/gh-workflows/setup@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
         with:
           fetch-depth: "0"
 
       - id: bump
         if: inputs.tag == '' && !inputs.docs_only
-        uses: hugoh/cog-bump@b182bdc3fbea780a0fbe835027fa59afb04893dd # v0.4.0
+        uses: hugoh/cog-bump@d13f211838e5c19a44399c6c9f78ff2aefd57274 # v0.6.1
         with:
           bump: ${{ inputs.bump || 'auto' }}
 
@@ -76,7 +76,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: hugoh/gh-workflows/setup@a685ca182ddd031c5e2855e0d4d0a806725a365f # v1.50.2
+      - uses: hugoh/gh-workflows/setup@c5403d877306a7a5900786c61f2a9be50347ab08 # v1.58.2
         with:
           fetch-depth: "0"
 
