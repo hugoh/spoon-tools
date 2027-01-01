@@ -1,5 +1,10 @@
 # spoon-tools
 
+> [!IMPORTANT]
+> [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2) has been released.
+> This repository is for Hammerspoon 1 and is no longer maintained.
+> Use [hs2-tools](https://github.com/hugoh/hs2-tools) instead.
+
 Shared tooling for [Hammerspoon](https://www.hammerspoon.org/) Spoon repositories. Contains a doc generator, reusable GitHub Actions workflows, and a Renovate config preset — things that would otherwise be copied into every spoon.
 
 ---
