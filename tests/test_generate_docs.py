@@ -191,6 +191,26 @@ def test_markdown_without_repo_url_has_no_broken_links() -> None:
     assert "releases/latest" not in to_markdown(_module(), "")
 
 
+@pytest.mark.parametrize(
+    ("repo", "successor"),
+    [
+        ("AudioPilot.spoon", "AudioPilot.spoon2"),
+        ("Fastmail2Todoist.spoon", "Capture2Todoist.spoon2"),
+    ],
+)
+def test_markdown_links_to_the_hammerspoon_2_version(repo: str, successor: str) -> None:
+    page = to_markdown(_module(), f"https://github.com/hugoh/{repo}")
+    assert f"[{successor}](https://github.com/hugoh/{successor})" in page
+
+
+@pytest.mark.parametrize("repo", ["StallWatchdog.spoon", "VolumeStep.spoon"])
+def test_markdown_has_no_successor_link_without_a_hammerspoon_2_version(
+    repo: str,
+) -> None:
+    page = to_markdown(_module(), f"https://github.com/hugoh/{repo}")
+    assert "Hammerspoon 2" not in page
+
+
 def test_config_names_the_spoon_and_its_repo() -> None:
     project = tomllib.loads(to_config(_module(), REPO))["project"]
     assert project["site_name"] == "Demo"

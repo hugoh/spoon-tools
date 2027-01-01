@@ -301,9 +301,38 @@ def _item_parts(item: dict) -> list[str]:
     return [fence, _block("".join(body)), "---"]
 
 
+_SUCCESSORS = {
+    "AppBadgeWatcher.spoon": "AppBadgeWatcher.spoon2",
+    "AppLauncher.spoon": "AppLauncher.spoon2",
+    "AppSpecificHotkeys.spoon": "AppSpecificHotkeys.spoon2",
+    "AudioPilot.spoon": "AudioPilot.spoon2",
+    "AutoCloseApps.spoon": "AutoCloseApps.spoon2",
+    "Fastmail2Todoist.spoon": "Capture2Todoist.spoon2",
+    "MacWatcher.spoon": "MacWatcher.spoon2",
+    "ProcessWatcher.spoon": "ProcessWatcher.spoon2",
+    "RangeLock.spoon": "RangeLock.spoon2",
+    "TeamsControl.spoon": "TeamsControl.spoon2",
+}
+
+
+def _successor_notice(repo_url: str) -> str:
+    owner_url, _, repo = repo_url.rpartition("/")
+    successor = _SUCCESSORS.get(repo)
+    if not successor:
+        return ""
+    return f"""\
+!!! warning "Hammerspoon 2 has been released"
+
+    This Spoon is for Hammerspoon 1 and is no longer maintained.
+    Use [{successor}]({owner_url}/{successor}) instead."""
+
+
 def to_markdown(module: dict, repo_url: str) -> str:
     # One page per Spoon: a site navigation sidebar would only repeat its title.
     parts = ["---\nhide:\n  - navigation\n---", f"# {module['name']}"]
+    notice = _successor_notice(repo_url)
+    if notice:
+        parts.append(notice)
     if module["desc"]:
         parts.append(_block(_markdown(module["desc"])))
     # Unstamped local builds carry a placeholder like "dev"; don't show it.
