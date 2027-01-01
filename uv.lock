@@ -75,6 +75,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl", hash = "sha256:7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa", size = 96951, upload-time = "2026-11-10T16:18:28.975Z" },
 ]
 
+[package.optional-dependencies]
+linkify = [
+    { name = "linkify-it-py" },
+]
+
 [[package]]
 name = "markupsafe"
 version = "3.0.4"
@@ -374,8 +379,7 @@ name = "spoon-scripts"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "linkify-it-py" },
-    { name = "markdown-it-py" },
+    { name = "markdown-it-py", extra = ["linkify"] },
     { name = "zensical" },
 ]
 
@@ -386,8 +390,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "linkify-it-py", specifier = ">=2" },
-    { name = "markdown-it-py", specifier = ">=3" },
+    { name = "markdown-it-py", extras = ["linkify"], specifier = ">=3" },
     { name = "zensical", specifier = ">=0.1.6" },
 ]
 
